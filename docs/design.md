@@ -1,7 +1,7 @@
 # CampusPrint implementation design (approved 2026-12-10)
 
 Source spec: `CampusPrint_Design_Patterns_Proposal.pdf` (14 pages).
-Team: Ahmed Hatem (192200057), Ahmed Waleed (192200126), Karim Hisham (192200052).
+Team: Ahmed Hatem (192200057), Ahmed Waleed (192200126), Karim Hisham (192200052), Osama Mohamed (192200111).
 
 ## Intent
 Coursework deliverable: implement the CampusPrint proposal as a working C++ application

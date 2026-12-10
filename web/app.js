@@ -93,7 +93,6 @@ function bytesToBase64(buffer) {
 }
 
 const customer = () => state.boot.customers.find((c) => c.id === state.customerId);
-const subscriberLabel = (key) => (state.boot.subscribers.find((s) => s.key === key) || { label: key }).label;
 
 // ---------- navigation ----------
 

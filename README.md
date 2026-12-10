@@ -9,6 +9,7 @@ Software Design Patterns coursework.
 | Ahmed Hatem  | 192200057 |
 | Ahmed Waleed | 192200126 |
 | Karim Hisham | 192200052 |
+| Osama Mohamed | 192200111 |
 
 Customers upload a document, choose copies and finishing extras, get a quote and submit a job.
 An operator processes jobs from one shared queue while subscribed views receive status updates.
