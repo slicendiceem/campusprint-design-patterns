@@ -6,187 +6,155 @@
   <title>CampusPrint</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..800,50&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23d1006f' stroke-width='2.5'/%3E%3Cpath d='M16 2v28M2 16h28' stroke='%23111' stroke-width='2.5'/%3E%3C/svg%3E">
 </head>
 <body>
-  <header class="masthead">
-    <div class="masthead-row">
-      <div class="wordmark">
-        <svg class="regmark" viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="20" r="11" />
-          <circle cx="20" cy="20" r="4" class="dot" />
-          <path d="M20 2v36M2 20h36" />
-        </svg>
-        <div>
-          <h1>Campus<em>Print</em></h1>
-          <p class="tagline">Upload it, get a price, collect it from the print room</p>
-        </div>
-      </div>
-      <label class="identity">
-        <span>Signed in as <i>(simulated)</i></span>
-        <select id="customer-select" aria-label="Simulated customer identity"></select>
-      </label>
-    </div>
-    <div class="colorbar" aria-hidden="true"></div>
-    <nav class="stations" role="tablist" aria-label="Screens">
-      <button role="tab" data-view="new-job" aria-selected="true"><span class="num">01</span>New print job</button>
-      <button role="tab" data-view="my-jobs"><span class="num">02</span>My jobs</button>
-      <button role="tab" data-view="operator"><span class="num">03</span>Operator queue</button>
-      <button role="tab" data-view="demos"><span class="num">04</span>Demonstration</button>
-      <span class="live" id="live-indicator">connecting</span>
+  <header class="topbar">
+    <span class="wordmark">CampusPrint</span>
+    <nav class="tabs" role="tablist" aria-label="Screens">
+      <button role="tab" data-view="new-job" aria-selected="true">New print job</button>
+      <button role="tab" data-view="my-jobs">My jobs</button>
+      <button role="tab" data-view="operator">Operator queue</button>
+      <button role="tab" data-view="demos">Demonstration</button>
     </nav>
+    <label class="identity">
+      <span>Signed in as (simulated)</span>
+      <select id="customer-select" aria-label="Simulated customer identity"></select>
+    </label>
+    <span class="live" id="live-indicator" aria-label="Connection status"></span>
   </header>
 
   <div id="banner" class="banner" role="status" hidden></div>
 
   <main>
-    <!-- 01 New print job + quote preview -->
+    <!-- New print job + quote preview -->
     <section id="view-new-job" class="view">
-      <div class="job-layout">
-        <div class="sheet">
-          <h2><span class="step">A</span>Document</h2>
-          <label class="dropzone">
-            <input type="file" id="file-input">
-            <span class="dz-title">Choose a file</span>
-            <span class="dz-sub" id="dz-sub">or drop it here</span>
-          </label>
-          <div class="sample-row">
-            <span class="label">Or try a sample</span>
-            <div class="row">
+      <div class="columns">
+        <div>
+          <div class="card">
+            <h2>Document</h2>
+            <input type="file" id="file-input" aria-label="Upload a file">
+            <div class="row sample-row">
               <select id="sample-select" aria-label="Sample document"></select>
-              <button id="use-sample" class="btn">Load</button>
+              <button id="use-sample" class="btn">Use sample</button>
             </div>
+            <div id="document-card" class="doc" hidden></div>
           </div>
-          <div id="document-card" class="doc-proof" hidden></div>
-        </div>
 
-        <div class="sheet">
-          <h2><span class="step">B</span>Options</h2>
-          <label class="field">
-            <span class="label">Copies</span>
-            <span class="stepper">
-              <button type="button" class="stepper-btn" data-step="-1" aria-label="One copy fewer">−</button>
+          <div class="card">
+            <h2>Options</h2>
+            <label class="field">
+              <span>Copies</span>
               <input type="number" id="copies" min="1" value="1" inputmode="numeric">
-              <button type="button" class="stepper-btn" data-step="1" aria-label="One copy more">+</button>
-            </span>
-          </label>
-          <fieldset class="field">
-            <legend class="label">Finishing</legend>
-            <div id="extras" class="extras"></div>
-          </fieldset>
-          <p class="hint small" id="category-note"></p>
-          <button id="get-quote" class="btn primary wide" disabled>Get quote</button>
+            </label>
+            <fieldset class="field">
+              <legend>Finishing</legend>
+              <div id="extras" class="extras"></div>
+            </fieldset>
+            <p class="muted small" id="category-note"></p>
+            <button id="get-quote" class="btn primary" disabled>Get quote</button>
+          </div>
         </div>
 
-        <div class="receipt-column">
-          <div class="receipt" id="quote-card">
-            <div class="receipt-empty" id="quote-empty">
-              <span class="receipt-title">Quote</span>
-              <p>No quote yet</p>
-            </div>
-            <div id="quote-body" hidden>
-              <div class="receipt-head">
-                <span class="receipt-title">CampusPrint quote</span>
-                <span id="q-number" class="mono"></span>
-              </div>
-              <dl class="receipt-meta">
-                <dt>Document</dt><dd id="q-document"></dd>
-                <dt>Pages</dt><dd id="q-pages"></dd>
-                <dt>Copies</dt><dd id="q-copies"></dd>
-                <dt>Service</dt><dd id="q-description"></dd>
-              </dl>
-              <table class="receipt-lines">
-                <tbody id="q-items"></tbody>
-              </table>
-              <div class="receipt-sum">
-                <div><span>Subtotal</span><span id="q-subtotal"></span></div>
-                <div><span id="q-pricing"></span><span id="q-discount"></span></div>
-                <div class="grand"><span>Total</span><span id="q-total"></span></div>
-              </div>
-              <button id="submit-job" class="btn primary wide">Send to the print queue</button>
-            </div>
+        <div class="card quote" id="quote-card">
+          <h2>Quote <span id="q-number" class="muted mono"></span></h2>
+          <p class="muted" id="quote-empty">No quote yet</p>
+          <div id="quote-body" hidden>
+            <dl class="facts">
+              <dt>Document</dt><dd id="q-document"></dd>
+              <dt>Pages</dt><dd id="q-pages"></dd>
+              <dt>Copies</dt><dd id="q-copies"></dd>
+              <dt>Service</dt><dd id="q-description"></dd>
+            </dl>
+            <table class="lines">
+              <tbody id="q-items"></tbody>
+              <tfoot>
+                <tr><td>Subtotal</td><td id="q-subtotal"></td></tr>
+                <tr><td id="q-pricing"></td><td id="q-discount"></td></tr>
+                <tr class="total"><td>Total</td><td id="q-total"></td></tr>
+              </tfoot>
+            </table>
+            <button id="submit-job" class="btn primary">Submit job</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 02 My jobs -->
+    <!-- My jobs -->
     <section id="view-my-jobs" class="view" hidden>
-      <div class="split">
-        <div class="sheet">
+      <div class="columns wide-left">
+        <div class="card">
           <h2>My jobs</h2>
           <div id="my-jobs-table"></div>
         </div>
-        <aside class="sheet slim">
+        <div class="card">
           <h2>Notifications</h2>
           <ul id="customer-feed" class="feed"></ul>
-        </aside>
+        </div>
       </div>
     </section>
 
-    <!-- 03 Operator queue -->
+    <!-- Operator queue -->
     <section id="view-operator" class="view" hidden>
-      <div class="split">
+      <div class="columns wide-left">
         <div>
-          <div class="sheet">
+          <div class="card">
             <div class="row between">
-              <h2>Print room</h2>
+              <h2>Queue</h2>
               <button id="process-next" class="btn primary">Start next job</button>
             </div>
             <div id="printing-card"></div>
-            <h3 class="subhead">Waiting</h3>
-            <div id="queue-table" class="tickets"></div>
+            <div id="queue-table"></div>
           </div>
-          <div class="sheet">
+          <div class="card">
             <h2>All jobs</h2>
             <div id="all-jobs-table"></div>
           </div>
-          <div class="sheet">
+          <div class="card">
             <h2>Pricing policies</h2>
             <div id="pricing-table"></div>
           </div>
         </div>
-        <aside>
-          <div class="sheet slim">
-            <h2>Counter</h2>
+        <div>
+          <div class="card">
+            <h2>Dashboard</h2>
             <div id="dashboard" class="counters"></div>
           </div>
-          <div class="sheet slim">
-            <h2>Operator notifications</h2>
+          <div class="card">
+            <h2>Notifications</h2>
             <ul id="operator-feed" class="feed"></ul>
           </div>
-          <div class="sheet slim">
+          <div class="card">
             <h2>Activity log</h2>
             <ul id="activity-log" class="feed mono"></ul>
           </div>
-        </aside>
+        </div>
       </div>
     </section>
 
-    <!-- 04 Demonstration -->
+    <!-- Demonstration -->
     <section id="view-demos" class="view" hidden>
-      <div class="sheet">
-        <h2>Before and after</h2>
+      <div class="card">
+        <h2>Demonstration</h2>
         <div id="demo-list" class="demo-list"></div>
       </div>
       <div id="demo-result" hidden>
-        <div class="memo">
+        <div class="card">
           <h2 id="demo-title"></h2>
-          <p class="memo-cr"><b>Change request:</b> <span id="demo-change"></span></p>
+          <p class="muted">Change request: <span id="demo-change"></span></p>
         </div>
-        <div class="compare">
-          <div class="sheet legacy">
-            <h3><span class="ribbon">As found</span> Legacy</h3>
+        <div class="columns even">
+          <div class="card">
+            <h3>Legacy</h3>
             <ol id="demo-legacy" class="listing"></ol>
-            <h4>The change request forces</h4>
+            <h4>Change request forces</h4>
             <ul id="demo-legacy-changes" class="changes"></ul>
           </div>
-          <div class="sheet refactored">
-            <h3><span class="ribbon">Refactored</span> With the pattern</h3>
+          <div class="card">
+            <h3>Refactored</h3>
             <ol id="demo-refactored" class="listing"></ol>
-            <h4>The change request needs</h4>
+            <h4>Change request needs</h4>
             <ul id="demo-refactored-changes" class="changes"></ul>
           </div>
         </div>

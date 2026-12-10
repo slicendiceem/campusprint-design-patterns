@@ -37,7 +37,7 @@ function el(tag, props = {}, ...children) {
 
 const units = (amount) => `${Number(amount).toLocaleString('en-US')} units`;
 const jobNo = (id) => `#${String(id).padStart(4, '0')}`;
-const stamp = (status) => el('span', { class: `stamp s-${status.toLowerCase()}`, text: status });
+const statusLabel = (status) => el('span', { class: `status s-${status.toLowerCase()}`, text: status });
 
 function storageGet(key) {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -137,6 +137,7 @@ function selectCustomer(id) {
 
 function invalidateQuote() {
   state.quote = null;
+  $('q-number').textContent = '';
   $('quote-empty').hidden = false;
   $('quote-body').hidden = true;
 }
@@ -149,9 +150,7 @@ function renderDocument() {
   if (!d) return;
   card.replaceChildren(
     el('strong', { text: d.name }),
-    el('div', { class: 'meta' },
-      el('span', { text: d.format }),
-      el('span', { text: `${d.pages} ${d.pages === 1 ? 'page' : 'pages'}` })),
+    el('div', { class: 'meta', text: `${d.format} · ${d.pages} ${d.pages === 1 ? 'page' : 'pages'}` }),
     el('pre', { text: d.preview }),
   );
 }
@@ -235,21 +234,20 @@ function subscriberChips(job) {
   }));
 }
 
-function jobsTable(jobs, { showCustomer }) {
-  if (!jobs.length) return el('p', { class: 'empty', text: 'No jobs yet.' });
+function jobsTable(jobs, { showCustomer, consumers = true, empty = 'No jobs yet.' }) {
+  if (!jobs.length) return el('p', { class: 'empty', text: empty });
   const head = ['Job', showCustomer && 'Customer', 'Document', 'Copies', 'Total', 'Status'].filter(Boolean);
-  return el('div', { class: 'table-wrap' }, el('table', { class: 'ledger' },
+  return el('div', { class: 'table-wrap' }, el('table', { class: 'grid' },
     el('thead', {}, el('tr', {}, head.map((h) => el('th', { class: h === 'Total' || h === 'Copies' ? 'num' : null, text: h })))),
     el('tbody', {}, jobs.map((job) => [
-      el('tr', { class: 'job' },
+      el('tr', { class: consumers ? 'job' : null },
         el('td', { class: 'jobno', text: jobNo(job.id) }),
         showCustomer && el('td', { text: job.customerName }),
         el('td', {}, job.documentName, el('div', { class: 'muted small', text: job.description })),
         el('td', { class: 'num', text: job.copies }),
         el('td', { class: 'num', text: units(job.total) }),
-        el('td', {}, stamp(job.status))),
-      el('tr', { class: 'consumers' },
-        el('td', { colspan: String(head.length) }, el('span', { class: 'label', text: 'Status consumers' }), subscriberChips(job))),
+        el('td', {}, statusLabel(job.status))),
+      consumers && el('tr', { class: 'consumers' }, el('td', { colspan: String(head.length) }, subscriberChips(job))),
     ]))));
 }
 
@@ -283,7 +281,7 @@ async function poll(initial = false) {
   try {
     const data = await api('GET', `/api/events?since=${state.lastSequence}`);
     $('live-indicator').className = 'live on';
-    $('live-indicator').textContent = 'live';
+    $('live-indicator').title = 'Connected';
     state.lastSequence = data.latest;
     if (!data.events.length) return;
     state.events.push(...data.events);
@@ -298,7 +296,7 @@ async function poll(initial = false) {
     renderOperatorFeed();
   } catch {
     $('live-indicator').className = 'live off';
-    $('live-indicator').textContent = 'backend unreachable';
+    $('live-indicator').title = 'Backend unreachable';
   }
 }
 
@@ -314,13 +312,12 @@ function renderPrinting(job) {
     await api('POST', `/api/jobs/${job.id}/finish`, { outcome });
     await refreshOperator();
   });
-  holder.replaceChildren(el('div', { class: 'press' },
-    el('div', { class: 'press-title', text: `On the press: ${jobNo(job.id)}` }),
-    el('div', { class: 'press-detail', text: `${job.customerName} · ${job.documentName} · ${job.copies} × ${job.pages} pages · ${job.description}` }),
-    el('div', { class: 'rollers', 'aria-hidden': 'true' }),
+  holder.replaceChildren(el('div', { class: 'printing' },
+    el('strong', { text: `Printing ${jobNo(job.id)}` }),
+    el('div', { class: 'detail', text: `${job.customerName} · ${job.documentName} · ${job.copies} × ${job.pages} pages` }),
     el('div', { class: 'row' },
       el('button', { class: 'btn primary', text: 'Mark completed', onclick: () => finish('Completed') }),
-      el('button', { class: 'btn ghost danger', text: 'Mark failed', onclick: () => finish('Failed') }))));
+      el('button', { class: 'btn danger', text: 'Mark failed', onclick: () => finish('Failed') }))));
 }
 
 function renderPricing() {
@@ -336,16 +333,15 @@ function renderPricing() {
           toast(`${category} now uses ${event.target.selectedOptions[0].textContent}`);
         }),
       }, state.pricing.strategies.map((s) => el('option', { value: s.key, selected: s.key === key, text: s.label }))))));
-  $('pricing-table').replaceChildren(el('table', { class: 'ledger' },
+  $('pricing-table').replaceChildren(el('table', { class: 'grid' },
     el('thead', {}, el('tr', {}, el('th', { text: 'Category' }), el('th', { text: 'Policy' }))),
     el('tbody', {}, rows)));
 }
 
 function renderDashboard(d) {
-  const counter = (value, label, hot) => el('div', { class: hot ? 'counter hot' : 'counter' },
-    el('b', { text: value }), el('span', { text: label }));
+  const counter = (value, label) => el('div', { class: 'counter' }, el('b', { text: value }), el('span', { text: label }));
   $('dashboard').replaceChildren(
-    counter(d.started, 'Started'), counter(d.printingNow, 'On the press', d.printingNow > 0),
+    counter(d.started, 'Started'), counter(d.printingNow, 'Printing'),
     counter(d.completed, 'Completed'), counter(d.failed, 'Failed'));
 }
 
@@ -363,14 +359,7 @@ async function refreshOperator() {
     ]);
     state.pricing = pricing;
     renderPrinting(all.jobs.find((j) => j.id === queue.printingJobId));
-    $('queue-table').replaceChildren(...(queue.pending.length
-      ? queue.pending.map((job, index) => el('div', { class: index === 0 ? 'ticket next' : 'ticket' },
-        el('div', { class: 'stub' }, el('b', { text: jobNo(job.id) }), el('span', { text: index === 0 ? 'next up' : `position ${index + 1}` })),
-        el('div', { class: 'body' },
-          el('span', { class: 'who', text: job.customerName }),
-          el('span', { class: 'what', text: `${job.documentName} · ${job.copies} × ${job.pages} pages · ${job.description}` }),
-          el('span', { class: 'price', text: units(job.total) }))))
-      : [el('p', { class: 'empty', text: 'The queue is empty.' })]));
+    $('queue-table').replaceChildren(jobsTable(queue.pending, { showCustomer: true, consumers: false, empty: 'The queue is empty.' }));
     $('all-jobs-table').replaceChildren(jobsTable(all.jobs.slice().reverse(), { showCustomer: true }));
     renderDashboard(dashboard);
     renderActivity(activity.entries);
@@ -454,24 +443,14 @@ async function start() {
   $('use-sample').addEventListener('click', () => {
     const sample = state.boot.samples[Number($('sample-select').value)];
     $('file-input').value = '';
-    $('dz-sub').textContent = 'or drop it here';
     uploadDocument(sample.name, sample.contentBase64);
   });
   $('file-input').addEventListener('change', async (event) => {
     const file = event.target.files[0];
     if (!file) return;
-    $('dz-sub').textContent = file.name;
     uploadDocument(file.name, bytesToBase64(await file.arrayBuffer()));
   });
   $('copies').addEventListener('input', invalidateQuote);
-  for (const button of document.querySelectorAll('.stepper-btn')) {
-    button.addEventListener('click', () => {
-      const current = Number.parseInt($('copies').value, 10);
-      const next = (Number.isFinite(current) ? current : 1) + Number(button.dataset.step);
-      $('copies').value = String(Math.max(1, Math.min(state.boot.limits.maxCopies, next)));
-      invalidateQuote();
-    });
-  }
   $('get-quote').addEventListener('click', getQuote);
   $('submit-job').addEventListener('click', submitJob);
   $('process-next').addEventListener('click', processNext);
