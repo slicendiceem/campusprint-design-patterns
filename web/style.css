@@ -383,16 +383,13 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
   background: var(--sheet); border: 1.5px solid var(--red); border-left-width: 6px; color: var(--ink);
   padding: 0.7rem 1rem; font-size: 0.92rem;
 }
-.banner::before { content: "Refused by the backend · "; font: 600 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--red); }
 .banner.ok { border-color: var(--green); }
-.banner.ok::before { content: "Done · "; color: var(--green); }
 
 .toasts { position: fixed; right: 1rem; bottom: 1rem; display: grid; gap: 0.6rem; z-index: 10; max-width: min(340px, calc(100vw - 2rem)); }
 .toast {
   background: var(--sheet); border: 1.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
   padding: 0.6rem 0.8rem; font: 0.8rem var(--mono); animation: feed 0.25s ease-out;
 }
-.toast::before { content: "Notice"; display: block; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--magenta); margin-bottom: 0.15rem; }
 @keyframes feed { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
@@ -403,7 +400,7 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
   main { padding: 1.5rem 1rem 2rem; }
   .banner { width: calc(100% - 2rem); }
   .wordmark h1 { font-size: 1.6rem; }
-  .identity { width: 100%; }
-  .identity select { flex: 1; max-width: none; }
+  .identity { width: 100%; min-width: 0; }
+  .identity select { flex: 1; min-width: 0; max-width: none; }
   .ticket { grid-template-columns: 5rem 1fr; }
 }

@@ -35,7 +35,7 @@
       <button role="tab" data-view="my-jobs"><span class="num">02</span>My jobs</button>
       <button role="tab" data-view="operator"><span class="num">03</span>Operator queue</button>
       <button role="tab" data-view="demos"><span class="num">04</span>Demonstration</button>
-      <span class="live" id="live-indicator" title="Polling the C++ backend for status events">connecting</span>
+      <span class="live" id="live-indicator">connecting</span>
     </nav>
   </header>
 
@@ -47,7 +47,6 @@
       <div class="job-layout">
         <div class="sheet">
           <h2><span class="step">A</span>Document</h2>
-          <p class="hint">PDF, plain text or an image. The C++ backend picks the workflow and counts the pages.</p>
           <label class="dropzone">
             <input type="file" id="file-input">
             <span class="dz-title">Choose a file</span>
@@ -59,7 +58,6 @@
               <select id="sample-select" aria-label="Sample document"></select>
               <button id="use-sample" class="btn">Load</button>
             </div>
-            <p id="sample-note" class="hint small"></p>
           </div>
           <div id="document-card" class="doc-proof" hidden></div>
         </div>
@@ -86,8 +84,7 @@
           <div class="receipt" id="quote-card">
             <div class="receipt-empty" id="quote-empty">
               <span class="receipt-title">Quote</span>
-              <p>Your quote will print here.</p>
-              <p class="small">Choose a document and options, then press <b>Get quote</b>.</p>
+              <p>No quote yet</p>
             </div>
             <div id="quote-body" hidden>
               <div class="receipt-head">
@@ -108,11 +105,6 @@
                 <div><span id="q-pricing"></span><span id="q-discount"></span></div>
                 <div class="grand"><span>Total</span><span id="q-total"></span></div>
               </div>
-              <details class="trace">
-                <summary>How the backend built this quote</summary>
-                <ol id="q-trace"></ol>
-              </details>
-              <p class="fineprint">Priced in C++. This page only prints what the backend sent.</p>
               <button id="submit-job" class="btn primary wide">Send to the print queue</button>
             </div>
           </div>
@@ -129,7 +121,6 @@
         </div>
         <aside class="sheet slim">
           <h2>Notifications</h2>
-          <p class="hint small">Sent by <code>CustomerViewPublisher</code> while a job's <b>Customer view</b> subscription is on.</p>
           <ul id="customer-feed" class="feed"></ul>
         </aside>
       </div>
@@ -145,23 +136,21 @@
               <button id="process-next" class="btn primary">Start next job</button>
             </div>
             <div id="printing-card"></div>
-            <h3 class="subhead">Waiting in the shared queue</h3>
+            <h3 class="subhead">Waiting</h3>
             <div id="queue-table" class="tickets"></div>
           </div>
           <div class="sheet">
             <h2>All jobs</h2>
-            <p class="hint small">Each chip is a status consumer. Click to subscribe or unsubscribe it for that job only.</p>
             <div id="all-jobs-table"></div>
           </div>
           <div class="sheet">
-            <h2>Pricing policies <span class="pattern-tag">Strategy</span></h2>
-            <p class="hint small">Swap a category's policy while the app runs. New quotes use it; submitted jobs keep the price they were quoted.</p>
+            <h2>Pricing policies</h2>
             <div id="pricing-table"></div>
           </div>
         </div>
         <aside>
           <div class="sheet slim">
-            <h2>Counter <span class="pattern-tag">Observer</span></h2>
+            <h2>Counter</h2>
             <div id="dashboard" class="counters"></div>
           </div>
           <div class="sheet slim">
@@ -180,13 +169,11 @@
     <section id="view-demos" class="view" hidden>
       <div class="sheet">
         <h2>Before and after</h2>
-        <p class="hint">Each card runs the legacy C++ classes and the refactored ones, then throws the proposal's change request at both.</p>
         <div id="demo-list" class="demo-list"></div>
       </div>
       <div id="demo-result" hidden>
         <div class="memo">
           <h2 id="demo-title"></h2>
-          <p id="demo-problem"></p>
           <p class="memo-cr"><b>Change request:</b> <span id="demo-change"></span></p>
         </div>
         <div class="compare">
@@ -206,10 +193,6 @@
       </div>
     </section>
   </main>
-
-  <footer class="colophon">
-    CampusPrint · Software Design Patterns coursework · C++20 backend, no frameworks
-  </footer>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <script src="/app.js"></script>

@@ -121,8 +121,7 @@ function renderCategoryNote() {
   const c = customer();
   const policyKey = state.pricing.assignments[c.category];
   const policy = state.pricing.strategies.find((s) => s.key === policyKey);
-  $('category-note').textContent =
-    `Pricing category: ${c.category}, from ${c.name}'s account record. Current policy: ${policy ? policy.label : policyKey}.`;
+  $('category-note').textContent = `${c.category} · ${policy ? policy.label : policyKey}`;
 }
 
 function selectCustomer(id) {
@@ -152,8 +151,7 @@ function renderDocument() {
     el('strong', { text: d.name }),
     el('div', { class: 'meta' },
       el('span', { text: d.format }),
-      el('span', { text: `${d.pages} ${d.pages === 1 ? 'page' : 'pages'}` }),
-      el('span', { text: `${d.workflow} → ${d.product}` })),
+      el('span', { text: `${d.pages} ${d.pages === 1 ? 'page' : 'pages'}` })),
     el('pre', { text: d.preview }),
   );
 }
@@ -205,7 +203,6 @@ function renderQuote() {
   $('q-pricing').textContent = q.pricingName;
   $('q-discount').textContent = q.discount ? `−${units(q.discount)}` : units(0);
   $('q-total').textContent = units(q.total);
-  $('q-trace').replaceChildren(...q.trace.map((line) => el('li', { text: line })));
   $('submit-job').disabled = false;
   $('quote-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -215,7 +212,7 @@ async function submitJob() {
   await attempt(async () => {
     const job = await api('POST', '/api/jobs', { quoteId: state.quote.id });
     invalidateQuote();
-    showBanner(`Job ${jobNo(job.id)} is in the print queue: ${job.description}, ${units(job.total)}. Track it under My jobs.`, true);
+    showBanner(`Job ${jobNo(job.id)} queued · ${units(job.total)}`, true);
   });
   $('submit-job').disabled = false;
 }
@@ -228,7 +225,7 @@ function subscriberChips(job) {
     return el('button', {
       class: 'chip',
       'aria-pressed': String(on),
-      title: `${on ? 'Unsubscribe' : 'Subscribe'} ${s.className}`,
+      title: s.label,
       text: s.label,
       onclick: () => attempt(async () => {
         await api('POST', `/api/jobs/${job.id}/subscriptions`, { subscriber: s.key, subscribed: !on });
@@ -340,7 +337,7 @@ function renderPricing() {
         }),
       }, state.pricing.strategies.map((s) => el('option', { value: s.key, selected: s.key === key, text: s.label }))))));
   $('pricing-table').replaceChildren(el('table', { class: 'ledger' },
-    el('thead', {}, el('tr', {}, el('th', { text: 'Category' }), el('th', { text: 'Policy (PricingStrategy)' }))),
+    el('thead', {}, el('tr', {}, el('th', { text: 'Category' }), el('th', { text: 'Policy' }))),
     el('tbody', {}, rows)));
 }
 
@@ -409,7 +406,6 @@ async function runDemo(id) {
   await attempt(async () => {
     const r = await api('POST', `/api/demos/${id}/run`);
     $('demo-title').textContent = `${r.pattern}: ${r.title}`;
-    $('demo-problem').textContent = r.problem;
     $('demo-change').textContent = r.changeRequest;
     const list = (items) => items.map((line) => el('li', { text: line }));
     $('demo-legacy').replaceChildren(...list(r.legacyLog));
@@ -417,7 +413,7 @@ async function runDemo(id) {
     $('demo-legacy-changes').replaceChildren(...list(r.legacyChanges));
     $('demo-refactored-changes').replaceChildren(...list(r.refactoredChanges));
     $('demo-result').hidden = false;
-    if (id === 'singleton') toast('The Singleton demo queued a 1-page job for the guest visitor. Process it on the Operator queue screen.');
+    if (id === 'singleton') toast('Demo job queued for Guest visitor');
   });
 }
 
@@ -428,14 +424,12 @@ function renderStaticControls() {
   $('customer-select').replaceChildren(...boot.customers.map((c) =>
     el('option', { value: c.id, text: `${c.name} (${c.category}, ${c.id})` })));
   $('sample-select').replaceChildren(...boot.samples.map((s, i) => el('option', { value: String(i), text: s.name })));
-  $('sample-note').textContent = boot.samples[0] ? boot.samples[0].note : '';
   $('copies').max = String(boot.limits.maxCopies);
 
-  const labelOf = (key) => (boot.extras.find((e) => e.key === key) || { label: key }).label;
   $('extras').replaceChildren(...boot.extras.map((extra) => el('label', { class: 'extra' },
     el('input', { type: 'checkbox', value: extra.key, onchange: invalidateQuote }),
     el('span', {}, el('strong', { text: extra.label }), ' ',
-      el('span', { class: 'price', text: `${extra.priceNote}${extra.incompatibleWith.length ? `; not with ${extra.incompatibleWith.map(labelOf).join(', ')}` : ''}` })))));
+      el('span', { class: 'price', text: extra.priceNote })))));
   $('file-input').accept = boot.extensions.map((ext) => `.${ext}`).join(',');
   renderDemoList();
 }
@@ -457,9 +451,6 @@ async function start() {
   renderCategoryNote();
 
   $('customer-select').addEventListener('change', (event) => selectCustomer(event.target.value));
-  $('sample-select').addEventListener('change', (event) => {
-    $('sample-note').textContent = state.boot.samples[Number(event.target.value)].note;
-  });
   $('use-sample').addEventListener('click', () => {
     const sample = state.boot.samples[Number($('sample-select').value)];
     $('file-input').value = '';
