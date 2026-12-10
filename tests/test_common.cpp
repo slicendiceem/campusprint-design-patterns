@@ -1,4 +1,9 @@
 // Infrastructure tests: JSON, base64 and HTTP parsing.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include "common/base64.h"
 #include "common/http.h"
 #include "common/json.h"
@@ -69,4 +74,22 @@ TEST(http_serializes_response_with_length) {
     CHECK(wire.rfind("HTTP/1.1 404 Not Found\r\n", 0) == 0);
     CHECK(wire.find("Content-Length: 13\r\n") != std::string::npos);
     CHECK(wire.find("\r\n\r\n{\"error\":\"x\"}") != std::string::npos);
+}
+
+TEST(http_server_reports_busy_port_without_claiming_to_listen) {
+    const int blocker = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = 0;  // any free port
+    CHECK(::bind(blocker, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
+    CHECK(::listen(blocker, 1) == 0);
+    socklen_t length = sizeof address;
+    ::getsockname(blocker, reinterpret_cast<sockaddr*>(&address), &length);
+
+    http::Server server("127.0.0.1", ntohs(address.sin_port), [](const http::Request&) { return http::Response{}; }, 1024);
+    bool announced = false;
+    CHECK_THROWS(std::runtime_error, server.run([&] { announced = true; }));
+    CHECK(!announced);
+    ::close(blocker);
 }

@@ -155,7 +155,7 @@ std::string serialize(const Response& response) {
 Server::Server(std::string host, int port, Handler handler, std::size_t maxBodyBytes)
     : host_(std::move(host)), port_(port), handler_(std::move(handler)), maxBodyBytes_(maxBodyBytes) {}
 
-void Server::run() {
+void Server::run(const std::function<void()>& onListening) {
     const int listenSocket = ::socket(AF_INET, SOCK_STREAM, 0);
     if (listenSocket < 0) throw std::runtime_error("socket() failed");
     const int yes = 1;
@@ -177,6 +177,7 @@ void Server::run() {
 
     listenSocket_ = listenSocket;
     running_ = true;
+    if (onListening) onListening();
     while (running_) {
         const int client = ::accept(listenSocket, nullptr, nullptr);
         if (client < 0) {

@@ -22,7 +22,7 @@ No third-party libraries.
 
 ```bash
 make            # builds build/campusprint, build/campusprint_legacy, build/campusprint_tests
-make test       # runs the 69 tests, including the 9 acceptance checks from the proposal
+make test       # runs the 70 tests, including the 9 acceptance checks from the proposal
 make run        # starts the app at http://localhost:8080
 make legacy     # runs the legacy baseline as a console program
 ```

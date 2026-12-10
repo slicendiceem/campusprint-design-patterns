@@ -44,8 +44,9 @@ public:
 
     Server(std::string host, int port, Handler handler, std::size_t maxBodyBytes);
 
-    // Binds and serves until stop() is called. Throws std::runtime_error if binding fails.
-    void run();
+    // Binds and serves until stop() is called. onListening runs once the port is bound.
+    // Throws std::runtime_error if binding fails (onListening is then never called).
+    void run(const std::function<void()>& onListening = {});
     void stop();
 
 private:

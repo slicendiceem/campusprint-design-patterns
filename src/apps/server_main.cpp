@@ -42,11 +42,12 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 
-    std::cout << "CampusPrint is running at http://localhost:" << port << "  (Ctrl+C to stop)\n" << std::flush;
     try {
-        server.run();
+        server.run([port] {
+            std::cout << "CampusPrint is running at http://localhost:" << port << "  (Ctrl+C to stop)\n" << std::flush;
+        });
     } catch (const std::exception& error) {
-        std::cerr << error.what() << "\n";
+        std::cerr << error.what() << "\nIs another CampusPrint already running? Try: make run PORT=8081\n";
         return 1;
     }
     std::cout << "Stopped.\n";
