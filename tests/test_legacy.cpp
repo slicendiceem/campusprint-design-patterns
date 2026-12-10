@@ -25,11 +25,11 @@ TEST(legacy_and_refactored_quotes_are_equivalent) {
 
     for (const int lines : {1, 50, 51, 500, 1234}) {
         const std::string bytes = samples::text(lines);
-        const int documentId = service.prepareDocument({"doc.txt", bytes}).id;
-        for (const int copies : {1, 3, 17}) {
-            for (const bool laminate : {false, true}) {
-                for (const bool bind : {false, true}) {
-                    for (const auto& [legacyCustomer, customerId] : customers) {
+        for (const auto& [legacyCustomer, customerId] : customers) {
+            const int documentId = service.prepareDocument({"doc.txt", bytes}, customerId).id;
+            for (const int copies : {1, 3, 17}) {
+                for (const bool laminate : {false, true}) {
+                    for (const bool bind : {false, true}) {
                         std::vector<std::string> extras;
                         if (laminate) extras.push_back("lamination");
                         if (bind) extras.push_back("binding");

@@ -18,8 +18,8 @@ struct Fixture {
     EventFeed feed;
     CampusPrintService service{queue, feed};
 
-    int tenPageDocument() {
-        return service.prepareDocument({"ten-pages.txt", samples::text(500)}).id;
+    int tenPageDocument(const std::string& owner) {
+        return service.prepareDocument({"ten-pages.txt", samples::text(500)}, owner).id;
     }
 };
 
@@ -27,7 +27,7 @@ struct Fixture {
 
 TEST(acceptance_1_ten_pages_binding_student_subtotal_1000_total_900) {
     Fixture f;
-    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument(), "S-1001", {1, {"binding"}});
+    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument("S-1001"), "S-1001", {1, {"binding"}});
     CHECK_EQ(quote.pages, 10);
     CHECK_EQ(quote.subtotal, 1000LL);
     CHECK_EQ(quote.total, 900LL);
@@ -36,25 +36,25 @@ TEST(acceptance_1_ten_pages_binding_student_subtotal_1000_total_900) {
 
 TEST(acceptance_2_same_request_standard_total_1000) {
     Fixture f;
-    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument(), "V-3001", {1, {"binding"}});
+    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument("V-3001"), "V-3001", {1, {"binding"}});
     CHECK_EQ(quote.subtotal, 1000LL);
     CHECK_EQ(quote.total, 1000LL);
 }
 
 TEST(acceptance_3_add_lamination_student_subtotal_3000_total_2700) {
     Fixture f;
-    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument(), "S-1001", {1, {"lamination", "binding"}});
+    const QuoteRecord quote = f.service.createQuote(f.tenPageDocument("S-1001"), "S-1001", {1, {"lamination", "binding"}});
     CHECK_EQ(quote.subtotal, 3000LL);
     CHECK_EQ(quote.total, 2700LL);
 }
 
 TEST(acceptance_4_pdf_becomes_pdf_product_and_unsupported_format_is_rejected) {
     Fixture f;
-    const DocumentRecord pdf = f.service.prepareDocument({"lecture.pdf", samples::pdf(3, "Lecture")});
+    const DocumentRecord pdf = f.service.prepareDocument({"lecture.pdf", samples::pdf(3, "Lecture")}, "S-1001");
     CHECK_EQ(pdf.format, std::string("PDF"));
     CHECK_EQ(pdf.product, std::string("PdfDocument"));
     CHECK_EQ(pdf.pages, 3);
-    CHECK_THROWS(std::invalid_argument, f.service.prepareDocument({"slides.pptx", "PK\x03\x04"}));
+    CHECK_THROWS(std::invalid_argument, f.service.prepareDocument({"slides.pptx", "PK\x03\x04"}, "S-1001"));
 }
 
 TEST(acceptance_5_valid_transition_each_registered_observer_receives_one_event) {

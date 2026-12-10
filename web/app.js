@@ -1,12 +1,14 @@
 // CampusPrint UI. It renders forms and shows what the C++ backend returns.
 // It never calculates prices or discounts, decides supported formats, or authorises job
-// transitions: every one of those decisions is made by the backend.
+// transitions: every one of those decisions is made by the backend. The simulated sign-in is
+// sent with every request (X-User), and the backend checks what each account may do.
 'use strict';
 
 const state = {
   boot: null,
   pricing: null,
-  customerId: null,
+  userId: null,
+  primed: false,
   document: null,
   quote: null,
   view: 'new-job',
@@ -48,6 +50,7 @@ function storageSet(key, value) {
 
 async function api(method, path, body) {
   const options = { method, headers: {} };
+  if (state.userId) options.headers['X-User'] = state.userId;
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -92,11 +95,15 @@ function bytesToBase64(buffer) {
   return btoa(binary);
 }
 
-const customer = () => state.boot.customers.find((c) => c.id === state.customerId);
+const account = () => state.boot.accounts.find((a) => a.id === state.userId);
+const isOperator = () => account().role === 'operator';
+const VIEWS = { customer: ['new-job', 'my-jobs', 'demos'], operator: ['operator', 'demos'] };
+const allowedViews = () => VIEWS[account().role];
 
 // ---------- navigation ----------
 
-function setView(view) {
+function setView(requested) {
+  const view = allowedViews().includes(requested) ? requested : allowedViews()[0];
   state.view = view;
   storageSet('campusprint.view', view);
   for (const tab of document.querySelectorAll('[role="tab"]')) {
@@ -117,20 +124,33 @@ function refreshView() {
 
 // ---------- identity ----------
 
+function applyRole() {
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.hidden = !allowedViews().includes(tab.dataset.view);
+  }
+}
+
 function renderCategoryNote() {
-  const c = customer();
+  const c = account();
+  if (c.role !== 'customer') return;
   const policyKey = state.pricing.assignments[c.category];
   const policy = state.pricing.strategies.find((s) => s.key === policyKey);
   $('category-note').textContent = `${c.category} · ${policy ? policy.label : policyKey}`;
 }
 
-function selectCustomer(id) {
-  state.customerId = id;
-  storageSet('campusprint.customer', id);
+async function selectAccount(id) {
+  state.userId = id;
+  storageSet('campusprint.account', id);
+  state.document = null;
+  renderDocument();
   invalidateQuote();
+  state.events = [];
+  state.lastSequence = 0;
+  state.primed = false;
+  applyRole();
   renderCategoryNote();
-  renderCustomerFeed();
-  refreshView();
+  await poll(true);
+  setView(state.view);
 }
 
 // ---------- new job ----------
@@ -177,7 +197,6 @@ async function getQuote() {
     const copies = Number(copiesText);
     state.quote = await api('POST', '/api/quotes', {
       documentId: state.document.id,
-      customerId: state.customerId,
       copies,
       extras: selectedExtras(),
     });
@@ -218,14 +237,17 @@ async function submitJob() {
 
 // ---------- jobs tables ----------
 
+// A customer switches their own notifications; the operator switches the print-room consumers.
 function subscriberChips(job) {
-  return el('div', { class: 'chips' }, state.boot.subscribers.map((s) => {
+  const mine = state.boot.subscribers.filter((s) => (s.key === 'customer-view') !== isOperator());
+  return el('div', { class: 'chips' }, mine.map((s) => {
     const on = job.subscribers.includes(s.key);
+    const label = s.key === 'customer-view' ? 'Notifications' : s.label;
     return el('button', {
       class: 'chip',
       'aria-pressed': String(on),
-      title: s.label,
-      text: s.label,
+      title: label,
+      text: label,
       onclick: () => attempt(async () => {
         await api('POST', `/api/jobs/${job.id}/subscriptions`, { subscriber: s.key, subscribed: !on });
         await refreshView();
@@ -253,7 +275,7 @@ function jobsTable(jobs, { showCustomer, consumers = true, empty = 'No jobs yet.
 
 async function refreshMyJobs() {
   try {
-    const { jobs } = await api('GET', `/api/jobs?customerId=${encodeURIComponent(state.customerId)}`);
+    const { jobs } = await api('GET', '/api/jobs');
     $('my-jobs-table').replaceChildren(jobsTable(jobs.slice().reverse(), { showCustomer: false }));
   } catch (error) {
     showBanner(error.message);
@@ -267,7 +289,7 @@ function feedItem(event) {
 }
 
 function renderCustomerFeed() {
-  const channel = `customer:${state.customerId}`;
+  const channel = `customer:${state.userId}`;
   const items = state.events.filter((e) => e.channel === channel).reverse();
   $('customer-feed').replaceChildren(...(items.length ? items.map(feedItem) : [el('li', { class: 'empty', text: 'No notifications yet.' })]));
 }
@@ -278,17 +300,27 @@ function renderOperatorFeed() {
 }
 
 async function poll(initial = false) {
+  if (!initial && !state.primed) return;  // an account switch is reloading the history
+  const user = state.userId;
   try {
     const data = await api('GET', `/api/events?since=${state.lastSequence}`);
+    if (user !== state.userId) return;  // answer for the previous account
+    if (initial) state.primed = true;
     $('live-indicator').className = 'live on';
     $('live-indicator').title = 'Connected';
     state.lastSequence = data.latest;
-    if (!data.events.length) return;
+    if (!data.events.length) {
+      if (initial) {
+        renderCustomerFeed();
+        renderOperatorFeed();
+      }
+      return;
+    }
     state.events.push(...data.events);
     if (state.events.length > 400) state.events.splice(0, state.events.length - 400);
     if (!initial) {
       for (const event of data.events) {
-        if (event.channel === `customer:${state.customerId}`) toast(event.message);
+        if (event.channel === `customer:${state.userId}`) toast(event.message);
       }
       await refreshView();
     }
@@ -410,8 +442,10 @@ async function runDemo(id) {
 
 function renderStaticControls() {
   const boot = state.boot;
-  $('customer-select').replaceChildren(...boot.customers.map((c) =>
-    el('option', { value: c.id, text: `${c.name} (${c.category}, ${c.id})` })));
+  const group = (label, role) => el('optgroup', { label },
+    boot.accounts.filter((a) => a.role === role).map((a) =>
+      el('option', { value: a.id, text: role === 'customer' ? `${a.name} (${a.category})` : a.name })));
+  $('account-select').replaceChildren(group('Customers', 'customer'), group('Print room', 'operator'));
   $('sample-select').replaceChildren(...boot.samples.map((s, i) => el('option', { value: String(i), text: s.name })));
   $('copies').max = String(boot.limits.maxCopies);
 
@@ -434,12 +468,13 @@ async function start() {
   state.pricing = state.boot.pricing;
   renderStaticControls();
 
-  const savedCustomer = storageGet('campusprint.customer');
-  state.customerId = state.boot.customers.some((c) => c.id === savedCustomer) ? savedCustomer : state.boot.customers[0].id;
-  $('customer-select').value = state.customerId;
+  const savedAccount = storageGet('campusprint.account');
+  state.userId = state.boot.accounts.some((a) => a.id === savedAccount) ? savedAccount : state.boot.accounts[0].id;
+  $('account-select').value = state.userId;
+  applyRole();
   renderCategoryNote();
 
-  $('customer-select').addEventListener('change', (event) => selectCustomer(event.target.value));
+  $('account-select').addEventListener('change', (event) => selectAccount(event.target.value));
   $('use-sample').addEventListener('click', () => {
     const sample = state.boot.samples[Number($('sample-select').value)];
     $('file-input').value = '';
@@ -460,7 +495,7 @@ async function start() {
 
   await poll(true);
   const savedView = storageGet('campusprint.view');
-  setView(['new-job', 'my-jobs', 'operator', 'demos'].includes(savedView) ? savedView : 'new-job');
+  setView(savedView);
   setInterval(() => poll(false), 1500);
 }
 

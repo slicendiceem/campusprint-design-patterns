@@ -43,7 +43,20 @@ const Customer& CampusPrintService::customer(const std::string& id) const {
     throw NotFoundError("Unknown customer '" + id + "'");
 }
 
-DocumentRecord CampusPrintService::prepareDocument(const Upload& upload) {
+bool CampusPrintService::isCustomer(const std::string& id) const {
+    for (const auto& c : customers_)
+        if (c.id == id) return true;
+    return false;
+}
+
+bool CampusPrintService::isOperator(const std::string& id) const {
+    for (const auto& o : operators_)
+        if (o.id == id) return true;
+    return false;
+}
+
+DocumentRecord CampusPrintService::prepareDocument(const Upload& upload, const std::string& ownerId) {
+    const Customer& owner = customer(ownerId);
     if (upload.fileName.empty()) throw std::invalid_argument("File name is required");
     const DocumentWorkflow& workflow = workflows_.select(upload.fileName);
     const PreparedDocument prepared = workflow.prepare(upload);
@@ -52,6 +65,7 @@ DocumentRecord CampusPrintService::prepareDocument(const Upload& upload) {
                                     std::to_string(kMaxPages));
     }
     DocumentRecord record;
+    record.ownerId = owner.id;
     record.name = upload.fileName;
     record.format = prepared.format;
     record.workflow = workflow.name();
@@ -66,6 +80,8 @@ QuoteRecord CampusPrintService::createQuote(int documentId, const std::string& c
                                             const QuoteOptions& options) {
     const DocumentRecord& document = repository_.document(documentId);
     const Customer& owner = customer(customerId);
+    if (document.ownerId != owner.id)
+        throw ForbiddenError("Document #" + std::to_string(documentId) + " belongs to another customer");
     if (options.copies < 1 || options.copies > kMaxCopies)
         throw std::invalid_argument("Copies must be between 1 and " + std::to_string(kMaxCopies));
 
@@ -106,8 +122,10 @@ QuoteRecord CampusPrintService::createQuote(int documentId, const std::string& c
     return repository_.addQuote(std::move(quote));
 }
 
-JobView CampusPrintService::submitJob(int quoteId) {
+JobView CampusPrintService::submitJob(int quoteId, const std::string& customerId) {
     QuoteRecord& quote = repository_.quote(quoteId);
+    if (quote.customerId != customerId)
+        throw ForbiddenError("Quote #" + std::to_string(quoteId) + " belongs to another customer");
     if (quote.jobId) {
         throw std::logic_error("Quote #" + std::to_string(quoteId) + " was already submitted as job #" +
                                std::to_string(*quote.jobId));
@@ -118,6 +136,10 @@ JobView CampusPrintService::submitJob(int quoteId) {
     repository_.saveJob({job, quote, clockutil::timestamp()});
     queue_.enqueue(job->id());
     return view(repository_.job(job->id()));
+}
+
+JobView CampusPrintService::job(int jobId) const {
+    return view(repository_.job(jobId));
 }
 
 std::vector<JobView> CampusPrintService::listJobs(const std::string& customerId) const {
@@ -171,14 +193,27 @@ const std::shared_ptr<JobObserver>& CampusPrintService::subscriber(const std::st
     throw std::invalid_argument("Unknown subscriber '" + key + "'");
 }
 
-void CampusPrintService::subscribeToJob(int jobId, const std::string& subscriberKey) {
-    const JobRecord& record = repository_.job(jobId);
-    record.job->subscribe(subscriber(subscriberKey));
+const std::shared_ptr<JobObserver>& CampusPrintService::authorisedSubscriber(const JobRecord& record,
+                                                                             const std::string& key,
+                                                                             const std::string& actorId) const {
+    const std::shared_ptr<JobObserver>& observer = subscriber(key);
+    if (key == "customer-view") {
+        if (actorId != record.quote.customerId)
+            throw ForbiddenError("Only the job's customer can change its notifications");
+    } else if (!isOperator(actorId)) {
+        throw ForbiddenError("Only the print room operator can change print-room status consumers");
+    }
+    return observer;
 }
 
-void CampusPrintService::unsubscribeFromJob(int jobId, const std::string& subscriberKey) {
+void CampusPrintService::subscribeToJob(int jobId, const std::string& subscriberKey, const std::string& actorId) {
     const JobRecord& record = repository_.job(jobId);
-    record.job->unsubscribe(subscriber(subscriberKey));
+    record.job->subscribe(authorisedSubscriber(record, subscriberKey, actorId));
+}
+
+void CampusPrintService::unsubscribeFromJob(int jobId, const std::string& subscriberKey, const std::string& actorId) {
+    const JobRecord& record = repository_.job(jobId);
+    record.job->unsubscribe(authorisedSubscriber(record, subscriberKey, actorId));
 }
 
 std::vector<SubscriberInfo> CampusPrintService::subscribers() const {

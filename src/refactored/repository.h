@@ -16,6 +16,7 @@ namespace campusprint {
 
 struct DocumentRecord {
     int id = 0;
+    std::string ownerId;   // the customer who uploaded it
     std::string name;
     std::string format;    // validated format
     std::string workflow;  // concrete creator used

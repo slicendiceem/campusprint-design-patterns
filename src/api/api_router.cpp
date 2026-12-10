@@ -61,6 +61,31 @@ std::vector<std::string> stringList(const Value& body, const std::string& name) 
     return result;
 }
 
+// ---------- simulated sign-in ----------
+// The browser sends the selected account in the X-User header. A real system would use an
+// authenticated session; the role checks below are what matters for this project.
+
+struct Caller {
+    std::string id;
+    bool isOperator;
+};
+
+Caller signedIn(const http::Request& request, const campusprint::CampusPrintService& service) {
+    const std::string id = request.header("x-user");
+    if (id.empty()) throw campusprint::UnauthenticatedError("Sign in first");
+    if (service.isOperator(id)) return {id, true};
+    if (service.isCustomer(id)) return {id, false};
+    throw campusprint::UnauthenticatedError("Unknown account '" + id + "'");
+}
+
+void requireOperator(const Caller& caller, const std::string& action) {
+    if (!caller.isOperator) throw campusprint::ForbiddenError("Only the print room operator can " + action);
+}
+
+void requireCustomer(const Caller& caller, const std::string& action) {
+    if (caller.isOperator) throw campusprint::ForbiddenError("Only customers can " + action);
+}
+
 int pathId(const std::string& segment) {
     if (segment.empty() || segment.size() > 9 || segment.find_first_not_of("0123456789") != std::string::npos)
         throw campusprint::NotFoundError("Unknown job '" + segment + "'");
@@ -164,9 +189,16 @@ Value dashboardJson(const campusprint::DashboardObserver::Snapshot& s) {
 }
 
 Value bootstrap(const campusprint::CampusPrintService& service) {
-    Value customers = Value::array();
-    for (const auto& c : service.customers())
-        customers.push(Value::object().set("id", c.id).set("name", c.name).set("category", campusprint::toString(c.category)));
+    Value accounts = Value::array();
+    for (const auto& c : service.customers()) {
+        accounts.push(Value::object()
+                          .set("id", c.id)
+                          .set("name", c.name)
+                          .set("role", "customer")
+                          .set("category", campusprint::toString(c.category)));
+    }
+    for (const auto& o : service.operators())
+        accounts.push(Value::object().set("id", o.id).set("name", o.name).set("role", "operator"));
     Value extras = Value::array();
     for (const auto& e : service.extras().options()) {
         extras.push(Value::object()
@@ -190,7 +222,7 @@ Value bootstrap(const campusprint::CampusPrintService& service) {
                           .set("changeRequest", d.changeRequest));
     }
     return Value::object()
-        .set("customers", customers)
+        .set("accounts", accounts)
         .set("extras", extras)
         .set("extensions", strings(service.workflows().extensions()))
         .set("subscribers", subscribers)
@@ -220,6 +252,10 @@ http::Response ApiRouter::handle(const http::Request& request) {
     std::lock_guard<std::mutex> lock(mutex_);
     try {
         return route(request);
+    } catch (const campusprint::UnauthenticatedError& error) {
+        return http::Response::error(401, error.what());
+    } catch (const campusprint::ForbiddenError& error) {
+        return http::Response::error(403, error.what());
     } catch (const campusprint::NotFoundError& error) {
         return http::Response::error(404, error.what());
     } catch (const std::invalid_argument& error) {  // derives from logic_error: must come first
@@ -250,36 +286,49 @@ http::Response ApiRouter::route(const http::Request& request) {
 
     if (resource == "documents" && parts.size() == 2) {
         if (method != "POST") return methodNotAllowed();
+        const Caller caller = signedIn(request, service_);
+        requireCustomer(caller, "upload documents");
         const Value body = parseBody(request);
         const campusprint::Upload upload{stringField(body, "fileName"), base64::decode(stringField(body, "contentBase64"))};
-        return http::Response::json(201, toJson(service_.prepareDocument(upload)));
+        return http::Response::json(201, toJson(service_.prepareDocument(upload, caller.id)));
     }
 
     if (resource == "quotes" && parts.size() == 2) {
         if (method != "POST") return methodNotAllowed();
-        // Only identifiers and choices are read. Any price or category sent by the client is ignored.
+        const Caller caller = signedIn(request, service_);
+        requireCustomer(caller, "request quotes");
+        // Only the document and the choices are read. The customer is the signed-in account; any
+        // price, category or customer sent by the client is ignored.
         const Value body = parseBody(request);
         const campusprint::QuoteOptions options{intField(body, "copies"), stringList(body, "extras")};
-        return http::Response::json(
-            201, toJson(service_.createQuote(intField(body, "documentId"), stringField(body, "customerId"), options)));
+        return http::Response::json(201, toJson(service_.createQuote(intField(body, "documentId"), caller.id, options)));
     }
 
     if (resource == "jobs" && parts.size() == 2) {
+        if (method != "POST" && method != "GET") return methodNotAllowed();
+        const Caller caller = signedIn(request, service_);
         if (method == "POST") {
+            requireCustomer(caller, "submit jobs");
             const Value body = parseBody(request);
-            return http::Response::json(201, toJson(service_.submitJob(intField(body, "quoteId"))));
+            return http::Response::json(201, toJson(service_.submitJob(intField(body, "quoteId"), caller.id)));
         }
-        if (method != "GET") return methodNotAllowed();
         const std::string customerId = request.queryParam("customerId");
-        const auto jobs = customerId.empty() ? service_.listAllJobs() : service_.listJobs(customerId);
-        return http::Response::json(200, Value::object().set("jobs", jobList(jobs)));
+        if (caller.isOperator) {
+            const auto jobs = customerId.empty() ? service_.listAllJobs() : service_.listJobs(customerId);
+            return http::Response::json(200, Value::object().set("jobs", jobList(jobs)));
+        }
+        if (!customerId.empty() && customerId != caller.id)
+            throw campusprint::ForbiddenError("You can only see your own jobs");
+        return http::Response::json(200, Value::object().set("jobs", jobList(service_.listJobs(caller.id))));
     }
 
     if (resource == "jobs" && parts.size() == 4) {
         if (method != "POST") return methodNotAllowed();
+        const Caller caller = signedIn(request, service_);
         const int jobId = pathId(parts[2]);
         const Value body = parseBody(request);
         if (parts[3] == "finish") {
+            requireOperator(caller, "finish jobs");
             const std::string outcome = stringField(body, "outcome");
             const auto status = campusprint::parseStatus(outcome);
             if (!status) throw std::invalid_argument("Unknown status '" + outcome + "'");
@@ -290,16 +339,16 @@ http::Response ApiRouter::route(const http::Request& request) {
             const Value* subscribed = body.find("subscribed");
             if (!subscribed || !subscribed->isBool())
                 throw std::invalid_argument("Field 'subscribed' must be true or false");
-            if (subscribed->asBool()) service_.subscribeToJob(jobId, subscriber);
-            else service_.unsubscribeFromJob(jobId, subscriber);
-            for (const auto& job : service_.listAllJobs())
-                if (job.id == jobId) return http::Response::json(200, toJson(job));
+            if (subscribed->asBool()) service_.subscribeToJob(jobId, subscriber, caller.id);
+            else service_.unsubscribeFromJob(jobId, subscriber, caller.id);
+            return http::Response::json(200, toJson(service_.job(jobId)));
         }
         return http::Response::error(404, "Unknown route " + path);
     }
 
     if (resource == "queue" && parts.size() == 2) {
         if (method != "GET") return methodNotAllowed();
+        requireOperator(signedIn(request, service_), "view the queue");
         const auto printing = service_.printingJobId();
         return http::Response::json(200, Value::object()
                                              .set("pending", jobList(service_.listPendingJobs()))
@@ -308,12 +357,15 @@ http::Response ApiRouter::route(const http::Request& request) {
 
     if (resource == "queue" && parts.size() == 3 && parts[2] == "next") {
         if (method != "POST") return methodNotAllowed();
+        requireOperator(signedIn(request, service_), "start jobs");
         const auto job = service_.processNextJob();
         return http::Response::json(200, Value::object().set("job", job ? toJson(*job) : Value(nullptr)));
     }
 
     if (resource == "events" && parts.size() == 2) {
         if (method != "GET") return methodNotAllowed();
+        const Caller caller = signedIn(request, service_);
+        const std::string channel = caller.isOperator ? "operator" : "customer:" + caller.id;
         long long since = 0;
         const std::string sinceText = request.queryParam("since");
         if (!sinceText.empty()) {
@@ -323,6 +375,7 @@ http::Response ApiRouter::route(const http::Request& request) {
         }
         Value events = Value::array();
         for (const auto& e : feed_.since(since)) {
+            if (e.channel != channel) continue;  // each viewer only receives its own channel
             events.push(Value::object()
                             .set("sequence", e.sequence)
                             .set("channel", e.channel)
@@ -337,6 +390,7 @@ http::Response ApiRouter::route(const http::Request& request) {
 
     if (resource == "activity" && parts.size() == 2) {
         if (method != "GET") return methodNotAllowed();
+        requireOperator(signedIn(request, service_), "view the activity log");
         Value entries = Value::array();
         for (const auto& e : service_.activity()) {
             entries.push(Value::object()
@@ -350,15 +404,17 @@ http::Response ApiRouter::route(const http::Request& request) {
 
     if (resource == "dashboard" && parts.size() == 2) {
         if (method != "GET") return methodNotAllowed();
+        requireOperator(signedIn(request, service_), "view the dashboard");
         return http::Response::json(200, dashboardJson(service_.dashboard()));
     }
 
     if (resource == "pricing" && parts.size() == 2) {
+        if (method != "POST" && method != "GET") return methodNotAllowed();
+        const Caller caller = signedIn(request, service_);
         if (method == "POST") {
+            requireOperator(caller, "change pricing policies");
             const Value body = parseBody(request);
             service_.assignPricing(campusprint::parseCategory(stringField(body, "category")), stringField(body, "strategy"));
-        } else if (method != "GET") {
-            return methodNotAllowed();
         }
         return http::Response::json(200, pricingJson(service_));
     }

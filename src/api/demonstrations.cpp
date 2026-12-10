@@ -220,9 +220,9 @@ DemoResult singleton(CampusPrintService& service) {
     r.refactoredLog.push_back(std::string("std::is_copy_constructible_v<PrintQueue> -> ") +
                               (std::is_copy_constructible_v<PrintQueue> ? "true" : "false") + "; copies cannot be made by accident");
 
-    const int documentId = service.prepareDocument({"singleton-demo.txt", samples::text(20)}).id;
+    const int documentId = service.prepareDocument({"singleton-demo.txt", samples::text(20)}, "V-3001").id;
     const int quoteId = service.createQuote(documentId, "V-3001", {1, {}}).id;
-    const JobView job = service.submitJob(quoteId);
+    const JobView job = service.submitJob(quoteId, "V-3001");
     r.refactoredLog.push_back("Customer module: CampusPrintService::submitJob() -> job #" + n(job.id) + " enqueued");
     std::string ids;
     for (const int id : operatorModule.pendingIds()) ids += (ids.empty() ? "" : ", ") + n(id);

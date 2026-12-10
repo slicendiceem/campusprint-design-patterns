@@ -22,14 +22,19 @@ No third-party libraries.
 
 ```bash
 make            # builds build/campusprint, build/campusprint_legacy, build/campusprint_tests
-make test       # runs the 70 tests, including the 9 acceptance checks from the proposal
+make test       # runs the 79 tests, including the 9 acceptance checks from the proposal
 make run        # starts the app at http://localhost:8080
 make legacy     # runs the legacy baseline as a console program
 ```
 
-The UI has five screens: **New print job** (with the quote preview), **My jobs**,
-**Operator queue**, and **Demonstration**. The Demonstration screen runs the legacy and
-refactored code for each pattern side by side and applies the proposal's change request to both.
+Pick an account in the header (a simulated sign-in). Customers (two students, a staff member and
+a guest) get **New print job** and **My jobs**; the **Print room operator** gets **Operator queue**.
+Both get **Demonstration**, which runs the legacy and refactored code for each pattern side by side
+and applies the proposal's change request to both.
+
+The backend enforces the roles, not just the UI: every request carries the account in an `X-User`
+header, and only the operator can start or finish jobs, change pricing or see the queue, while a
+customer can only reach their own documents, quotes, jobs and notifications.
 
 ## Patterns
 
@@ -94,8 +99,13 @@ docs/             design note and implementation plan
 | GET/POST | `/api/pricing`                  | runtime pricing policy swap       |
 | POST   | `/api/demos/{id}/run`             | legacy vs refactored demonstration|
 
-Errors: 400 invalid input, 404 unknown identifier, 409 rule conflict (invalid transition,
-double submission, starting a job while another prints).
+Requests send the signed-in account as `X-User`. Operator only: the queue, starting and finishing
+jobs, all jobs, activity, dashboard and pricing changes. Customer only: documents, quotes,
+submitting and their own jobs.
+
+Errors: 400 invalid input, 401 no sign-in, 403 not allowed for this account, 404 unknown
+identifier, 409 rule conflict (invalid transition, double submission, starting a job while
+another prints).
 
 ## Acceptance checks (proposal, page 14)
 

@@ -27,6 +27,11 @@ struct Customer {
     CustomerCategory category;  // trusted account record, never taken from the request
 };
 
+struct Operator {
+    std::string id;
+    std::string name;
+};
+
 struct QuoteOptions {
     int copies = 1;
     std::vector<std::string> extras;
@@ -60,10 +65,16 @@ public:
 
     const std::vector<Customer>& customers() const { return customers_; }
     const Customer& customer(const std::string& id) const;  // throws NotFoundError
+    const std::vector<Operator>& operators() const { return operators_; }
+    bool isCustomer(const std::string& id) const;
+    bool isOperator(const std::string& id) const;
 
-    DocumentRecord prepareDocument(const Upload& upload);
+    // Ownership is enforced here: a customer can only quote their own documents and submit
+    // their own quotes (ForbiddenError otherwise).
+    DocumentRecord prepareDocument(const Upload& upload, const std::string& ownerId);
     QuoteRecord createQuote(int documentId, const std::string& customerId, const QuoteOptions& options);
-    JobView submitJob(int quoteId);
+    JobView submitJob(int quoteId, const std::string& customerId);
+    JobView job(int jobId) const;
     std::vector<JobView> listJobs(const std::string& customerId) const;
     std::vector<JobView> listAllJobs() const;
     std::vector<JobView> listPendingJobs() const;   // queue order
@@ -71,8 +82,10 @@ public:
     JobView finishJob(int jobId, JobStatus outcome);  // Printing -> Completed | Failed
     std::optional<int> printingJobId() const { return printing_; }
 
-    void subscribeToJob(int jobId, const std::string& subscriberKey);
-    void unsubscribeFromJob(int jobId, const std::string& subscriberKey);
+    // The job's customer controls "customer-view" (their notifications); the operator controls
+    // the print-room consumers. Anyone else gets ForbiddenError.
+    void subscribeToJob(int jobId, const std::string& subscriberKey, const std::string& actorId);
+    void unsubscribeFromJob(int jobId, const std::string& subscriberKey, const std::string& actorId);
     std::vector<SubscriberInfo> subscribers() const;
 
     void assignPricing(CustomerCategory category, const std::string& strategyKey);
@@ -86,6 +99,8 @@ public:
 private:
     JobView view(const JobRecord& record) const;
     const std::shared_ptr<JobObserver>& subscriber(const std::string& key) const;  // throws invalid_argument
+    const std::shared_ptr<JobObserver>& authorisedSubscriber(const JobRecord& record, const std::string& key,
+                                                             const std::string& actorId) const;
 
     JobQueue& queue_;
     InMemoryRepository repository_;
@@ -93,6 +108,7 @@ private:
     ExtrasCatalog extras_;
     WorkflowRegistry workflows_ = WorkflowRegistry::withDefaultWorkflows();
     std::vector<Customer> customers_;
+    std::vector<Operator> operators_{{"OP-01", "Print room operator"}};
 
     // The application owns every observer; jobs only hold weak references.
     std::shared_ptr<ActivityLog> activityLog_;
